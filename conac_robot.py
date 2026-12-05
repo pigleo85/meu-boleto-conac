@@ -62,7 +62,7 @@ def run():
             input_cpf.fill(os.environ['CONAC_CPF'])
             
             print("🔘 Clicando em Entrar...")
-            btn_entrar = encontrar_em_qualquer_frame(page, "a, button, span, div", r"^Entrar$", timeout_segundos=30)
+            btn_entrar = encontrar_em_qualquer_frame(page, "button, input[type='submit'], a", r"^Entrar$", timeout_segundos=30)
             btn_entrar.click()
             
             time.sleep(3)
@@ -74,21 +74,42 @@ def run():
                 timeout_segundos=30
             )
             input_email.fill(os.environ['CONAC_EMAIL'])
+            time.sleep(1)
             
             print("🔘 Clicando em Confirmar e entrar...")
-            btn_confirmar = encontrar_em_qualquer_frame(page, "a, button, span, div", r"Confirmar\s*e\s*entrar", timeout_segundos=30)
-            btn_confirmar.click()
+            btn_confirmar = encontrar_em_qualquer_frame(
+                page, 
+                "button, input[type='submit'], a", 
+                r"Confirmar\s*e\s*entrar", 
+                timeout_segundos=30
+            )
+            btn_confirmar.click(force=True)
+            
+            # Caso o clique não dispare o formulário SPA, força o submit via teclado
+            time.sleep(2)
+            if input_email.is_visible():
+                input_email.press("Enter")
             
             time.sleep(5)
             
-            print("📋 Procurando botão Abrir boleto...")
-            btn_abrir_boleto = encontrar_em_qualquer_frame(page, "a, button, span, div, td", r"Abrir\s*boleto", timeout_segundos=60)
+            print("📋 Procurando botão do boleto...")
+            btn_abrir_boleto = encontrar_em_qualquer_frame(
+                page, 
+                "a, button, span, div, td", 
+                r"(Abrir|Visualizar|Baixar|Ver)\s*boleto|2ª\s*via", 
+                timeout_segundos=60
+            )
             btn_abrir_boleto.click()
             
             time.sleep(3)
             
             print("📥 Procurando botão Abrir PDF e aguardando download...")
-            btn_abrir_pdf = encontrar_em_qualquer_frame(page, "a, button, span, div, td", r"Abrir\s*PDF", timeout_segundos=60)
+            btn_abrir_pdf = encontrar_em_qualquer_frame(
+                page, 
+                "a, button, span, div, td", 
+                r"(Abrir|Baixar|Visualizar)\s*PDF", 
+                timeout_segundos=60
+            )
             
             with page.expect_download(timeout=90000) as download_info:
                 btn_abrir_pdf.click()
