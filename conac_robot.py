@@ -83,46 +83,34 @@ def run():
                 
             time.sleep(5)
             
-            # Tenta clicar em 2a via de boleto (apenas em links/botões/spans exatos, sem pegar divs pais)
-            # Se não aparecer direto na home, abre o menu lateral "Finanças" primeiro
-            print("📋 Procurando 2a via de boleto...")
-            try:
-                btn_segunda_via = encontrar_em_qualquer_frame(
-                    page,
-                    "a, button, span",
-                    r"^\s*2[aª]?\s*via\s*(de\s*)?boleto\s*$",
-                    timeout_segundos=10,
-                    pegar_ultimo=True
-                )
-                btn_segunda_via.click()
-            except Exception:
-                print("💰 Abrindo menu Finanças...")
-                menu_financas = encontrar_em_qualquer_frame(
-                    page,
-                    "a, button, span",
-                    r"^\s*Finanças\s*$",
-                    timeout_segundos=20,
-                    pegar_ultimo=True
-                )
-                menu_financas.click()
-                time.sleep(2)
-                
-                btn_segunda_via = encontrar_em_qualquer_frame(
-                    page,
-                    "a, button, span",
-                    r"2[aª]?\s*via\s*(de\s*)?boleto|Boletos",
-                    timeout_segundos=30,
-                    pegar_ultimo=True
-                )
-                btn_segunda_via.click()
+            print("💰 Abrindo menu Finanças...")
+            menu_financas = encontrar_em_qualquer_frame(
+                page,
+                "a, button, span, div",
+                r"^\s*Finanças\s*$",
+                timeout_segundos=30,
+                pegar_ultimo=True
+            )
+            menu_financas.click()
+            time.sleep(2)
+            
+            print("📋 Clicando em Boleto Eletrônico...")
+            btn_boleto_eletronico = encontrar_em_qualquer_frame(
+                page,
+                "a, button, span, div",
+                r"Boleto\s*Eletrônico",
+                timeout_segundos=30,
+                pegar_ultimo=True
+            )
+            btn_boleto_eletronico.click()
             
             time.sleep(4)
             
-            print("🧾 Clicando em Gerar boleto...")
+            print("🧾 Procurando botão para gerar/baixar boleto...")
             btn_gerar = encontrar_em_qualquer_frame(
                 page,
-                "a, button, input[type='submit'], input[type='button'], span",
-                r"Gerar\s*boleto",
+                "a, button, input[type='submit'], input[type='button'], span, img",
+                r"Gerar\s*boleto|Imprimir|Visualizar|2[aª]?\s*via|PDF|Baixar",
                 timeout_segundos=45,
                 pegar_ultimo=True
             )
