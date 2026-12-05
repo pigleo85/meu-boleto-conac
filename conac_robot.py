@@ -18,22 +18,26 @@ def enviar_telegram_documento(caminho_arquivo, legenda):
         print(f"❌ Falha na API do Telegram: {response.text}")
         raise Exception("Erro no envio do Telegram")
 
-def encontrar_em_qualquer_frame(page, regex_texto, timeout_segundos=60):
+def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundos=60):
     """Varre continuamente a página principal e todos os iframes até encontrar o elemento visível."""
     inicio = time.time()
-    padrao = re.compile(regex_texto, re.IGNORECASE)
+    padrao = re.compile(regex_texto, re.IGNORECASE) if regex_texto else None
     
     while time.time() - inicio < timeout_segundos:
         for frame in page.frames:
             try:
-                loc = frame.locator("a, button, span, div, td").filter(has_text=padrao).locator("visible=true").first
+                loc = frame.locator(seletor)
+                if padrao:
+                    loc = loc.filter(has_text=padrao)
+                loc = loc.locator("visible=true").first
                 if loc.count() > 0:
                     return loc
             except Exception:
                 pass
         time.sleep(1)
         
-    raise TimeoutError(f"Elemento '{regex_texto}' não encontrado em nenhum frame após {timeout_segundos}s.")
+    desc = regex_texto if regex_texto else seletor
+    raise TimeoutError(f"Elemento '{desc}' não encontrado após {timeout_segundos}s.")
 
 def run():
     with sync_playwright() as p:
@@ -49,41 +53,42 @@ def run():
             page.goto("https://conac.com.br/login-area-do-cliente/", wait_until="domcontentloaded", timeout=120000)
             time.sleep(4)
             
-            print("🔢 Procurando campo de CPF...")
-            input_cpf = None
-            inicio = time.time()
-            while time.time() - inicio < 45 and not input_cpf:
-                for frame in page.frames:
-                    try:
-                        loc = frame.locator("input[type='text'], input[placeholder*='CPF' i], input[name*='cpf' i], input:visible").first
-                        if loc.count() > 0 and loc.is_visible():
-                            input_cpf = loc
-                            break
-                    except Exception:
-                        pass
-                if not input_cpf:
-                    time.sleep(1)
-                    
-            if not input_cpf:
-                raise TimeoutError("Campo de CPF não encontrado.")
-
+            print("🔢 Digitando CPF...")
+            input_cpf = encontrar_em_qualquer_frame(
+                page, 
+                "input[type='text'], input[placeholder*='CPF' i], input[name*='cpf' i], input", 
+                timeout_segundos=45
+            )
             input_cpf.fill(os.environ['CONAC_CPF'])
             
             print("🔘 Clicando em Entrar...")
-            btn_entrar = encontrar_em_qualquer_frame(page, r"^Entrar$", timeout_segundos=30)
+            btn_entrar = encontrar_em_qualquer_frame(page, "a, button, span, div", r"^Entrar$", timeout_segundos=30)
             btn_entrar.click()
             
-            # Aguarda o processamento do login e carregamento dos boletos
+            time.sleep(3)
+            
+            print("📧 Digitando e-mail cadastrado...")
+            input_email = encontrar_em_qualquer_frame(
+                page, 
+                "input[type='email'], input[placeholder*='e-mail' i], input[placeholder*='email' i], input[type='text']", 
+                timeout_segundos=30
+            )
+            input_email.fill(os.environ['CONAC_EMAIL'])
+            
+            print("🔘 Clicando em Confirmar e entrar...")
+            btn_confirmar = encontrar_em_qualquer_frame(page, "a, button, span, div", r"Confirmar\s*e\s*entrar", timeout_segundos=30)
+            btn_confirmar.click()
+            
             time.sleep(5)
             
             print("📋 Procurando botão Abrir boleto...")
-            btn_abrir_boleto = encontrar_em_qualquer_frame(page, r"Abrir\s*boleto", timeout_segundos=60)
+            btn_abrir_boleto = encontrar_em_qualquer_frame(page, "a, button, span, div, td", r"Abrir\s*boleto", timeout_segundos=60)
             btn_abrir_boleto.click()
             
             time.sleep(3)
             
             print("📥 Procurando botão Abrir PDF e aguardando download...")
-            btn_abrir_pdf = encontrar_em_qualquer_frame(page, r"Abrir\s*PDF", timeout_segundos=60)
+            btn_abrir_pdf = encontrar_em_qualquer_frame(page, "a, button, span, div, td", r"Abrir\s*PDF", timeout_segundos=60)
             
             with page.expect_download(timeout=90000) as download_info:
                 btn_abrir_pdf.click()
