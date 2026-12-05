@@ -18,8 +18,8 @@ def enviar_telegram_documento(caminho_arquivo, legenda):
         print(f"❌ Falha na API do Telegram: {response.text}")
         raise Exception("Erro no envio do Telegram")
 
-def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundos=60, pegar_ultimo=False):
-    """Varre continuamente a página principal e todos os iframes até encontrar o elemento visível."""
+def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundos=45):
+    """Varre continuamente a página principal e todos os frames/framesets até encontrar o elemento visível."""
     inicio = time.time()
     padrao = re.compile(regex_texto, re.IGNORECASE) if regex_texto else None
     
@@ -29,9 +29,9 @@ def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundo
                 loc = frame.locator(seletor)
                 if padrao:
                     loc = loc.filter(has_text=padrao)
-                loc = loc.locator("visible=true")
+                loc = loc.locator("visible=true").first
                 if loc.count() > 0:
-                    return loc.last if pegar_ultimo else loc.first
+                    return loc
             except Exception:
                 pass
         time.sleep(1)
@@ -49,97 +49,101 @@ def run():
         page = context.new_page()
         
         try:
-            print("🚀 Acessando portal de login da Conac...")
-            page.goto("https://conac.com.br/login-area-do-cliente/", wait_until="domcontentloaded", timeout=120000)
-            time.sleep(4)
-            
-            print("🔢 Digitando CPF...")
-            input_cpf = encontrar_em_qualquer_frame(
-                page, 
-                "input[type='text'], input[placeholder*='CPF' i], input[name*='cpf' i], input", 
-                timeout_segundos=45
-            )
-            input_cpf.click()
-            input_cpf.press_sequentially(os.environ['CONAC_CPF'], delay=50)
-            
-            print("🔘 Clicando em Entrar...")
-            btn_entrar = encontrar_em_qualquer_frame(
-                page, 
-                "a, button, span, div", 
-                r"^Entrar$", 
-                timeout_segundos=30,
-                pegar_ultimo=True
-            )
-            btn_entrar.click()
-            
+            print("🚀 Acessando portal Webware da Conac...")
+            page.goto("https://www.webware.com.br/bin/administradora/default.asp?adm=19834090", wait_until="domcontentloaded", timeout=120000)
             time.sleep(3)
             
-            print("📧 Digitando e-mail cadastrado...")
-            input_email = encontrar_em_qualquer_frame(
-                page, 
-                "input[type='email'], input[placeholder*='e-mail' i], input[placeholder*='email' i], input[type='text']", 
+            print("👤 Digitando usuário...")
+            input_usuario = encontrar_em_qualquer_frame(
+                page,
+                "input[type='text'], input[name*='usu' i], input[name*='login' i], input[id*='usu' i]",
                 timeout_segundos=30
             )
-            input_email.click()
-            input_email.press_sequentially(os.environ['CONAC_EMAIL'], delay=40)
-            time.sleep(1)
+            input_usuario.fill(os.environ['CONAC_USUARIO'])
             
-            print("🔘 Clicando em Confirmar e entrar...")
-            btn_confirmar = encontrar_em_qualquer_frame(
-                page, 
-                "button, input[type='submit'], a, span, div", 
-                r"Confirmar\s*e\s*entrar", 
-                timeout_segundos=30,
-                pegar_ultimo=True
+            print("🔑 Digitando senha...")
+            input_senha = encontrar_em_qualquer_frame(
+                page,
+                "input[type='password']",
+                timeout_segundos=30
             )
-            btn_confirmar.click(force=True)
+            input_senha.fill(os.environ['CONAC_SENHA'])
             
-            # Caso ainda esteja na tela de e-mail, força envio via Enter
-            time.sleep(2)
-            if input_email.is_visible():
-                input_email.press("Enter")
-            
-            time.sleep(5)
-            
-            print("📋 Procurando botão do boleto...")
-            btn_abrir_boleto = encontrar_em_qualquer_frame(
-                page, 
-                "a, button, span, div, td", 
-                r"(Abrir|Visualizar|Baixar|Ver)\s*boleto|2ª\s*via", 
-                timeout_segundos=60,
-                pegar_ultimo=True
-            )
-            btn_abrir_boleto.click()
-            
-            time.sleep(3)
-            
-            print("📥 Procurando botão Abrir PDF e aguardando download...")
-            btn_abrir_pdf = encontrar_em_qualquer_frame(
-                page, 
-                "a, button, span, div, td", 
-                r"(Abrir|Baixar|Visualizar)\s*PDF", 
-                timeout_segundos=60,
-                pegar_ultimo=True
-            )
-            
-            with page.expect_download(timeout=90000) as download_info:
-                btn_abrir_pdf.click()
+            print("🔘 Entrando no sistema...")
+            try:
+                btn_login = encontrar_em_qualquer_frame(
+                    page,
+                    "input[type='submit'], input[type='button'], input[type='image'], button, a",
+                    r"Entrar|Acessar|Ok|Login|Confirmar",
+                    timeout_segundos=10
+                )
+                btn_login.click()
+            except Exception:
+                # Fallback caso o botão seja apenas uma imagem sem texto
+                input_senha.press("Enter")
                 
-            download = download_info.value
-            caminho_pdf = "boleto_conac.pdf"
-            download.save_as(caminho_pdf)
-            print(f"✅ Download concluído: {caminho_pdf}")
+            time.sleep(4)
             
-            print("📤 Enviando boleto para o Telegram...")
-            enviar_telegram_documento(caminho_pdf, "📄 *Seu Boleto Conac do Mês Chegou!*")
-            print("✨ Boleto enviado com sucesso!")
+            print("📋 Clicando em 2a via de boleto...")
+            btn_segunda_via = encontrar_em_qualquer_frame(
+                page,
+                "a, button, span, div, td, li",
+                r"2[aª]?\s*via\s*(de\s*)?boleto",
+                timeout_segundos=45
+            )
+            btn_segunda_via.click()
+            
+            time.sleep(4)
+            
+            print("🧾 Clicando em Gerar boleto...")
+            btn_gerar = encontrar_em_qualquer_frame(
+                page,
+                "a, button, input[type='submit'], input[type='button'], span, div, td",
+                r"Gerar\s*boleto",
+                timeout_segundos=45
+            )
+            
+            # O Webware pode iniciar o download do PDF direto OU abrir uma nova janela/aba com o boleto
+            caminho_pdf = "boleto_conac.pdf"
+            baixou = False
+            
+            try:
+                with page.expect_download(timeout=15000) as download_info:
+                    with context.expect_page(timeout=15000) as nova_aba_info:
+                        btn_gerar.click()
+                download = download_info.value
+                download.save_as(caminho_pdf)
+                baixou = True
+            except Exception:
+                # Se não baixou direto, verifica se abriu em uma nova aba ou na própria página
+                time.sleep(5)
+                paginas = context.pages
+                pagina_alvo = paginas[-1] if len(paginas) > 1 else page
+                pagina_alvo.wait_for_load_state("networkidle", timeout=30000)
+                
+                # Se a URL aberta já for um PDF ou página de impressão, gera/salva o PDF
+                if ".pdf" in pagina_alvo.url.lower():
+                    response = context.request.get(pagina_alvo.url)
+                    with open(caminho_pdf, "wb") as f:
+                        f.write(response.body())
+                else:
+                    pagina_alvo.pdf(path=caminho_pdf, format="A4", print_background=True)
+                baixou = True
+
+            if baixou and os.path.exists(caminho_pdf):
+                print(f"✅ Boleto salvo com sucesso: {caminho_pdf}")
+                print("📤 Enviando boleto para o Telegram...")
+                enviar_telegram_documento(caminho_pdf, "📄 *Seu Boleto Conac do Mês Chegou!*")
+                print("✨ Boleto enviado com sucesso!")
+            else:
+                raise Exception("Não foi possível capturar o arquivo PDF do boleto.")
 
         except Exception as e:
             print(f"❌ Erro durante o processo: {e}")
             caminho_print = "erro_execucao.png"
             page.screenshot(path=caminho_print, full_page=True)
             try:
-                enviar_telegram_documento(caminho_print, f"⚠️ *Falha ao buscar boleto Conac:*\n`{str(e)}`")
+                enviar_telegram_documento(caminho_print, f"⚠️ *Falha ao buscar boleto Conac (Webware):*\n`{str(e)}`")
             except Exception:
                 pass
             raise e
