@@ -18,7 +18,7 @@ def enviar_telegram_documento(caminho_arquivo, legenda):
         print(f"❌ Falha na API do Telegram: {response.text}")
         raise Exception("Erro no envio do Telegram")
 
-def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundos=45):
+def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundos=45, pegar_ultimo=False):
     """Varre continuamente a página principal e todos os frames/framesets até encontrar o elemento visível."""
     inicio = time.time()
     padrao = re.compile(regex_texto, re.IGNORECASE) if regex_texto else None
@@ -29,9 +29,9 @@ def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundo
                 loc = frame.locator(seletor)
                 if padrao:
                     loc = loc.filter(has_text=padrao)
-                loc = loc.locator("visible=true").first
+                loc = loc.locator("visible=true")
                 if loc.count() > 0:
-                    return loc
+                    return loc.last if pegar_ultimo else loc.first
             except Exception:
                 pass
         time.sleep(1)
@@ -79,49 +79,69 @@ def run():
                 )
                 btn_login.click()
             except Exception:
-                # Fallback caso o botão seja apenas uma imagem sem texto
                 input_senha.press("Enter")
                 
-            time.sleep(4)
+            time.sleep(5)
             
-            print("📋 Clicando em 2a via de boleto...")
-            btn_segunda_via = encontrar_em_qualquer_frame(
-                page,
-                "a, button, span, div, td, li",
-                r"2[aª]?\s*via\s*(de\s*)?boleto",
-                timeout_segundos=45
-            )
-            btn_segunda_via.click()
+            # Tenta clicar em 2a via de boleto (apenas em links/botões/spans exatos, sem pegar divs pais)
+            # Se não aparecer direto na home, abre o menu lateral "Finanças" primeiro
+            print("📋 Procurando 2a via de boleto...")
+            try:
+                btn_segunda_via = encontrar_em_qualquer_frame(
+                    page,
+                    "a, button, span",
+                    r"^\s*2[aª]?\s*via\s*(de\s*)?boleto\s*$",
+                    timeout_segundos=10,
+                    pegar_ultimo=True
+                )
+                btn_segunda_via.click()
+            except Exception:
+                print("💰 Abrindo menu Finanças...")
+                menu_financas = encontrar_em_qualquer_frame(
+                    page,
+                    "a, button, span",
+                    r"^\s*Finanças\s*$",
+                    timeout_segundos=20,
+                    pegar_ultimo=True
+                )
+                menu_financas.click()
+                time.sleep(2)
+                
+                btn_segunda_via = encontrar_em_qualquer_frame(
+                    page,
+                    "a, button, span",
+                    r"2[aª]?\s*via\s*(de\s*)?boleto|Boletos",
+                    timeout_segundos=30,
+                    pegar_ultimo=True
+                )
+                btn_segunda_via.click()
             
             time.sleep(4)
             
             print("🧾 Clicando em Gerar boleto...")
             btn_gerar = encontrar_em_qualquer_frame(
                 page,
-                "a, button, input[type='submit'], input[type='button'], span, div, td",
+                "a, button, input[type='submit'], input[type='button'], span",
                 r"Gerar\s*boleto",
-                timeout_segundos=45
+                timeout_segundos=45,
+                pegar_ultimo=True
             )
             
-            # O Webware pode iniciar o download do PDF direto OU abrir uma nova janela/aba com o boleto
             caminho_pdf = "boleto_conac.pdf"
             baixou = False
             
             try:
                 with page.expect_download(timeout=15000) as download_info:
-                    with context.expect_page(timeout=15000) as nova_aba_info:
-                        btn_gerar.click()
+                    btn_gerar.click()
                 download = download_info.value
                 download.save_as(caminho_pdf)
                 baixou = True
             except Exception:
-                # Se não baixou direto, verifica se abriu em uma nova aba ou na própria página
                 time.sleep(5)
                 paginas = context.pages
                 pagina_alvo = paginas[-1] if len(paginas) > 1 else page
                 pagina_alvo.wait_for_load_state("networkidle", timeout=30000)
                 
-                # Se a URL aberta já for um PDF ou página de impressão, gera/salva o PDF
                 if ".pdf" in pagina_alvo.url.lower():
                     response = context.request.get(pagina_alvo.url)
                     with open(caminho_pdf, "wb") as f:
