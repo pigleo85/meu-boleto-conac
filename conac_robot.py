@@ -18,7 +18,7 @@ def enviar_telegram_documento(caminho_arquivo, legenda):
         print(f"❌ Falha na API do Telegram: {response.text}")
         raise Exception("Erro no envio do Telegram")
 
-def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundos=60):
+def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundos=60, pegar_ultimo=False):
     """Varre continuamente a página principal e todos os iframes até encontrar o elemento visível."""
     inicio = time.time()
     padrao = re.compile(regex_texto, re.IGNORECASE) if regex_texto else None
@@ -29,9 +29,9 @@ def encontrar_em_qualquer_frame(page, seletor, regex_texto=None, timeout_segundo
                 loc = frame.locator(seletor)
                 if padrao:
                     loc = loc.filter(has_text=padrao)
-                loc = loc.locator("visible=true").first
+                loc = loc.locator("visible=true")
                 if loc.count() > 0:
-                    return loc
+                    return loc.last if pegar_ultimo else loc.first
             except Exception:
                 pass
         time.sleep(1)
@@ -59,10 +59,17 @@ def run():
                 "input[type='text'], input[placeholder*='CPF' i], input[name*='cpf' i], input", 
                 timeout_segundos=45
             )
-            input_cpf.fill(os.environ['CONAC_CPF'])
+            input_cpf.click()
+            input_cpf.press_sequentially(os.environ['CONAC_CPF'], delay=50)
             
             print("🔘 Clicando em Entrar...")
-            btn_entrar = encontrar_em_qualquer_frame(page, "button, input[type='submit'], a", r"^Entrar$", timeout_segundos=30)
+            btn_entrar = encontrar_em_qualquer_frame(
+                page, 
+                "a, button, span, div", 
+                r"^Entrar$", 
+                timeout_segundos=30,
+                pegar_ultimo=True
+            )
             btn_entrar.click()
             
             time.sleep(3)
@@ -73,19 +80,21 @@ def run():
                 "input[type='email'], input[placeholder*='e-mail' i], input[placeholder*='email' i], input[type='text']", 
                 timeout_segundos=30
             )
-            input_email.fill(os.environ['CONAC_EMAIL'])
+            input_email.click()
+            input_email.press_sequentially(os.environ['CONAC_EMAIL'], delay=40)
             time.sleep(1)
             
             print("🔘 Clicando em Confirmar e entrar...")
             btn_confirmar = encontrar_em_qualquer_frame(
                 page, 
-                "button, input[type='submit'], a", 
+                "button, input[type='submit'], a, span, div", 
                 r"Confirmar\s*e\s*entrar", 
-                timeout_segundos=30
+                timeout_segundos=30,
+                pegar_ultimo=True
             )
             btn_confirmar.click(force=True)
             
-            # Caso o clique não dispare o formulário SPA, força o submit via teclado
+            # Caso ainda esteja na tela de e-mail, força envio via Enter
             time.sleep(2)
             if input_email.is_visible():
                 input_email.press("Enter")
@@ -97,7 +106,8 @@ def run():
                 page, 
                 "a, button, span, div, td", 
                 r"(Abrir|Visualizar|Baixar|Ver)\s*boleto|2ª\s*via", 
-                timeout_segundos=60
+                timeout_segundos=60,
+                pegar_ultimo=True
             )
             btn_abrir_boleto.click()
             
@@ -108,7 +118,8 @@ def run():
                 page, 
                 "a, button, span, div, td", 
                 r"(Abrir|Baixar|Visualizar)\s*PDF", 
-                timeout_segundos=60
+                timeout_segundos=60,
+                pegar_ultimo=True
             )
             
             with page.expect_download(timeout=90000) as download_info:
